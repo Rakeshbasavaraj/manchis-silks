@@ -176,6 +176,13 @@ body.adm #admin{display:block}body.adm{padding-bottom:0;background:var(--bg)}
 .bedit{display:flex;gap:10px;align-items:flex-start;border:1px solid var(--line);border-radius:10px;padding:10px;margin-top:10px}
 .bedit img{width:90px;height:60px;object-fit:cover;border-radius:6px;flex-shrink:0}
 .bedit .f{padding:7px 9px;font-size:13px;margin-bottom:6px}
+.order-hd{background:var(--soft);border-radius:12px;padding:14px 16px;margin-bottom:14px}
+.order-hd h2{font-size:18px;font-weight:600}.order-hd p{font-size:13px;color:var(--muted)}
+.oitem{display:flex;gap:12px;border:1px solid var(--line);border-radius:12px;padding:10px;margin-bottom:10px;background:#fff}
+.oitem img{width:110px;height:130px;object-fit:cover;border-radius:8px;flex-shrink:0;cursor:pointer}
+.oitem .n{font-weight:500;text-transform:uppercase;font-size:14px;line-height:1.35}
+.oitem .q{font-size:13px;color:var(--muted);margin:4px 0}
+.ototal{display:flex;justify-content:space-between;font-size:18px;font-weight:600;padding:12px 4px;border-top:2px solid var(--line);margin-top:4px}
 .toast{position:fixed;bottom:100px;left:50%;transform:translateX(-50%) translateY(200px);background:#1d1d1f;color:#fff;padding:11px 18px;border-radius:999px;font-size:14px;z-index:99;transition:transform .3s;white-space:nowrap}
 .toast.show{transform:translateX(-50%)}
 @media(max-width:600px){.hide-m{display:none}}
@@ -291,6 +298,7 @@ body.adm #admin{display:block}body.adm{padding-bottom:0;background:var(--bg)}
 const WA="919980370454";
 const BASE=location.href.split(/[?#]/)[0].replace(/index\.html$/,"");
 const STATIC_IDS=["s1","s2","s3","s4","s5","s6","s7","s8"];
+const olink=items=>{const code=items.map(c=>c.id+"-"+c.q).join(".");const first=items[0].id;return STATIC_IDS.includes(first)?`${BASE}p/${first}.html?order=${code}`:`${BASE}?order=${code}`};
 const plink=id=>STATIC_IDS.includes(id)?`${BASE}p/${id}.html`:`${BASE}?p=${id}`;
 const CATS=["Molakalmuru Silk","Kanchi Silk","Soft Silk","Mysore Silk","Fancy Sarees"];
 const SEED=[
@@ -322,7 +330,7 @@ const st={get(k){try{return localStorage.getItem(k)}catch(e){return mem[k]??null
 let products=JSON.parse(st.get("ms_products")||"null")||SEED;
 let cart=JSON.parse(st.get("ms_cart")||"[]");
 let wish=JSON.parse(st.get("ms_wish")||"[]");
-let view="home",curCat=null,sort="new",editId=null,photo=null;
+let orderItems=[];let view="home",curCat=null,sort="new",editId=null,photo=null;
 const rs=n=>"₹"+Number(n).toLocaleString("en-IN");
 const esc=s=>String(s??"").replace(/[&<>"']/g,c=>({"&":"&amp;","<":"&lt;",">":"&gt;",'"':"&quot;","'":"&#39;"}[c]));
 const $=id=>document.getElementById(id);
@@ -365,6 +373,10 @@ function render(){
   else if(view==="stores"){h=`<div class="sec"><h2>Our Stores</h2></div><p style="font-size:14px;color:var(--muted);margin:-4px 2px 14px">Come and see our handloom silks in person at any of our ${stores.length} showrooms.</p>`+storeCards()}
   else if(view==="cats"){h=`<div class="sec"><h2>All Categories</h2></div><div class="cats">${tiles()}</div>`}
   else if(view==="cat"){h=`<button class="back" onclick="go('home')"><svg viewBox="0 0 24 24"><path d="m15 18-6-6 6-6"/></svg>Back</button><div class="sec"><h2>${esc(curCat||"All Sarees")}</h2></div>`+grid(curCat?products.filter(p=>p.cat===curCat):products)}
+  else if(view==="order"){let t=0;const its=orderItems.map(o=>{const p=products.find(x=>x.id===o.id);if(!p)return"";t+=p.price*o.q;
+   return `<div class="oitem"><img src="${p.img}" alt="" onclick="detail('${p.id}')"><div style="flex:1"><div class="n">${esc(p.name)}</div><div class="q">${esc(p.cat)} · Qty ${o.q}</div><div class="price"><b>${rs(p.price*o.q)}</b>${o.q>1?`<s style="text-decoration:none">${rs(p.price)} each</s>`:""}</div>${p.stock?"":'<div style="color:#c0392b;font-size:12px;margin-top:4px">Currently sold out</div>'}</div></div>`}).join("");
+   h=`<div class="order-hd"><h2>Order – ${orderItems.reduce((a,o)=>a+o.q,0)} saree(s)</h2><p>Sarees selected by the customer on the website</p></div>${its||'<div class="empty">These sarees are no longer listed.</div>'}<div class="ototal"><span>Total</span><span style="color:var(--green)">${rs(t)}</span></div>
+   <button class="btn o" style="width:100%;margin-top:10px" onclick="go('home')">Browse more sarees</button>`}
   else if(view==="wish"){h=`<div class="sec"><h2>My Wishlist</h2></div>`+grid(products.filter(p=>wish.includes(p.id)))}
   $("view").innerHTML=h;clearInterval(bTimer);setupBanner();$("tickT").textContent=tickerText;$("tickT").parentElement.hidden=!tickerText;$("fstores").textContent=stores.map(s=>s.city).join(" · ");
   document.querySelectorAll("#bn button[data-v]").forEach(b=>b.classList.toggle("on",b.dataset.v===view||(view==="cat"&&b.dataset.v==="cats")));
@@ -389,9 +401,10 @@ function renderCart(){cart=cart.filter(c=>products.find(p=>p.id===c.id));let t=0
   return `<div class="ditem"><img src="${p.img}"><div style="flex:1"><div class="n">${esc(p.name)}</div><div style="color:var(--green);font-weight:600">${rs(p.price)}</div><div class="qty"><button onclick="qty('${c.id}',-1)">−</button>${c.q}<button onclick="qty('${c.id}',1)">+</button></div></div></div>`}).join(""):'<div class="empty">Your cart is empty</div>';
  $("ctotal").textContent=rs(t)}
 function qty(id,d){const c=cart.find(x=>x.id===id);c.q+=d;if(c.q<1)cart=cart.filter(x=>x!==c);st.set("ms_cart",JSON.stringify(cart));renderCart();render()}
-function checkout(){if(!cart.length)return toast("Cart is empty");let t=0;
- const lines=cart.map(c=>{const p=products.find(x=>x.id===c.id);t+=p.price*c.q;return `• ${p.name} × ${c.q} – ${rs(p.price*c.q)}\n  ${plink(p.id)}`});
- window.open(`https://wa.me/${WA}?text=`+encodeURIComponent(`Hello Manchi's Silks! I'd like to order:\n${lines.join("\n")}\nTotal: ${rs(t)}\n\nName:\nDelivery address:`),"_blank")}
+function checkout(){if(!cart.length)return toast("Cart is empty");let t=0,n=0;
+ const lines=cart.map((c,i)=>{const p=products.find(x=>x.id===c.id);t+=p.price*c.q;n+=c.q;return `${i+1}. ${p.name} × ${c.q} – ${rs(p.price*c.q)}`});
+ const head=n>1?`I'd like to order ${n} sarees:`:`I'd like to order:`;
+ window.open(`https://wa.me/${WA}?text=`+encodeURIComponent(`Hello Manchi's Silks! ${head}\n👉 See ${cart.length>1?"all with photos":"with photo"}: ${olink(cart)}\n\n${lines.join("\n")}\nTotal: ${rs(t)}\n\nName:\nDelivery address:`),"_blank")}
 function waOne(id){const p=products.find(x=>x.id===id);window.open(`https://wa.me/${WA}?text=`+encodeURIComponent(`Hello! I'm interested in this saree:\n${p.name} – ${rs(p.price)}\n${plink(p.id)}\n\nIs it available?`),"_blank")}
 function open_(id){$(id).classList.add("show")}
 function close_(id){$(id).classList.remove("show")}
@@ -450,7 +463,9 @@ function applyAccent(k){const a=ACCENTS[k]||ACCENTS.maroon,r=document.documentEl
 function setAccent(k){accent=k;st.set("ms_accent",k);applyAccent(k);renderThemes();toast(ACCENTS[k][0]+" applied")}
 function renderThemes(){$("themes").innerHTML=Object.entries(ACCENTS).map(([k,a])=>`<button class="th ${k===accent?"on":""}" onclick="setAccent('${k}')"><i style="background:${a[1]}"></i>${a[0]}</button>`).join("")}
 applyAccent(accent);render();
-{const pid=new URLSearchParams(location.search).get('p');if(pid&&products.find(x=>x.id===pid))detail(pid)}
+{const sp=new URLSearchParams(location.search),pid=sp.get('p'),oc=sp.get('order');
+ if(oc){orderItems=oc.split(".").map(x=>{const i=x.lastIndexOf("-");return{id:x.slice(0,i),q:Math.max(1,parseInt(x.slice(i+1))||1)}}).filter(o=>o.id);view="order";render()}
+ else if(pid&&products.find(x=>x.id===pid))detail(pid)}
 </script>
 </body>
 </html>
